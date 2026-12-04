@@ -7,6 +7,8 @@ members = [
     "modules/hdmi",
     "modules/bt-basic",
     "modules/bt-driver/service",
+    "modules/bt-driver/codecs",
+    "modules/bt-driver/codecs/sbc-reference",
 ]
 
 [workspace.package]

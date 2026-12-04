@@ -1,0 +1,19 @@
+[package]
+name = "hearsmith-codecs"
+description = "M3 (experimental): SBC, aptX, aptX HD and LDAC encoders for the Hearsmith A2DP service"
+version.workspace = true
+edition.workspace = true
+# sbc.rs / ldac.rs: MIT OR Apache-2.0. aptx/: LGPL-2.1-or-later (port of
+# FFmpeg). vendor/libldac: Apache-2.0 (Sony / AOSP).
+license = "(MIT OR Apache-2.0) AND LGPL-2.1-or-later AND Apache-2.0"
+repository.workspace = true
+authors.workspace = true
+publish = false
+build = "build.rs"
+links = "ldacBT"
+
+[build-dependencies]
+cc = "1.2"
+
+[dev-dependencies]
+hearsmith-sbc-reference = { path = "sbc-reference" }
