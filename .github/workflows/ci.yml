@@ -60,7 +60,8 @@ jobs:
           # The x64 WDK NuGet package only ships 64-bit tools (stampinf…).
           msbuild-architecture: x64
       - uses: NuGet/setup-nuget@v2
-      - run: pwsh packaging/driver/build.ps1 -OutDir out
+      # Same as the release, including the throw-away test signature.
+      - run: pwsh packaging/driver/build.ps1 -OutDir out -Sign -Version ci
       - uses: actions/upload-artifact@v4
         with:
           name: hearsmith-a2dp-driver-${{ github.sha }}
