@@ -1,58 +1,104 @@
 # M3 — A2DP driver and codec service (optional, experimental)
 
 Goal: high-quality Bluetooth codecs on Windows (SBC with good bitpools,
-aptX, aptX HD, LDAC) for the devices the user picks, without touching any
+aptX, aptX HD, LDAC) for the headsets the user picks, without touching any
 other device.
 
-> **Status:** design + service-side parsing only (`service/`: AVDTP
-> signalling headers, capability lists, SBC and vendor codec ids, with
-> tests). No kernel code yet. Comes last on the roadmap.
+> **Status: experimental, test-signed.** Everything is written, builds in
+> CI and is unit-tested (AVDTP session, codec choice, encoders), but it has
+> not been run on many real headsets yet. It needs Windows **test mode**,
+> which Windows refuses while **Secure Boot** is on. Please report results
+> in Issues: headset model, Windows build, what you heard, and
+> `%ProgramData%\Hearsmith\A2DP\service.log`.
 
-## Design
+## How it fits together
 
 ```
-┌───────────────────────────── user mode ─────────────────────────────┐
-│ Hearsmith codec service (Rust)                                       │
-│   AVDTP signalling: DISCOVER → GET_ALL_CAPABILITIES →                │
-│   SET_CONFIGURATION → OPEN → START                                   │
-│   Encoders: SBC (libsbc, LGPL) · aptX / aptX HD (AOSP Apache-2.0 or   │
-│   libopenaptx LGPL) · LDAC (AOSP libldac, Apache-2.0)                 │
-│   Woken by events, MMCSS thread, adjustable latency                  │
-└───────────────▲──────────────────────────────┬───────────────────────┘
-                │ shared ring buffer (PCM in)  │ encoded media packets
-┌───────────────┴──────────────────────────────▼───────────────────────┐
-│ Minimal KMDF driver (C), only on the A2DP node of chosen devices      │
-│   - opens the L2CAP channels (BRBs) for signalling and media          │
-│   - exposes a Windows audio output (ACX or WaveRT)                    │
+┌──────────────────────────── user mode ──────────────────────────────┐
+│ hearsmith.exe (standard user)                                        │
+│   "Use Hearsmith for this headset" ─► hearsmith-helper.exe (admin,   │
+│   one command) ─► installs driver + service, per headset             │
+│   reads %ProgramData%\Hearsmith\A2DP\status.json (codec, state)      │
+│                                                                      │
+│ hearsmith-a2dp-service.exe (Windows service, LocalSystem)            │
+│   AVDTP: DISCOVER → GET_(ALL_)CAPABILITIES → SET_CONFIGURATION →     │
+│   OPEN → START, and the headset-initiated variants                   │
+│   Encoders: SBC · aptX · aptX HD · LDAC (codecs/)                    │
+│   One worker per headset; PCM thread at MMCSS "Pro Audio"            │
+│   Woken by driver events and device / ACL notifications, no polling  │
+└───────────────▲───────────────────────────────┬──────────────────────┘
+                │ \\.\HearsmithA2dp (IOCTLs,      │ encoded media packets
+                │ SYSTEM + Administrators only)  │ PCM in, events out
+┌───────────────┴───────────────────────────────▼──────────────────────┐
+│ hearsmith_a2dp.sys — KMDF + ACX, only on the A2DP node of chosen     │
+│ headsets                                                              │
+│   L2CAP (BRBs): PSM 0x19 server + client, signalling and media       │
+│   ACX render circuit: a normal Windows audio output, 48 kHz / 16-bit │
+│   PCM goes to the service; no floating point, no encoding in kernel  │
 └──────────────────────────────────────────────────────────────────────┘
-AVRCP (volume, buttons) stays with the Microsoft driver.
+AVRCP (buttons) and Hands-Free stay with the Microsoft drivers.
 ```
 
-No AAC (patents) and no aptX Adaptive (no free encoder).
+- `codecs/` — encoders: SBC (written from the A2DP specification),
+  aptX / aptX HD (port of FFmpeg's encoder, LGPL-2.1), LDAC (AOSP
+  libldac, Apache-2.0, built from source).
+  No AAC (patents), no aptX Adaptive (no free encoder).
+- `driver/` — C++ KMDF/ACX driver, WDK NuGet packages, `/W4 /WX`, Code
+  Analysis on. Built by `packaging/driver/build.ps1`.
+- `service/` — Rust crate `hearsmith-a2dp`: sans-IO AVDTP session and
+  worker (tested with a fake link) + the Windows service around it.
 
-References: Microsoft samples `bluetooth/bthecho`, `audio/sysvad` and the
-ACX samples; A2DP and AVDTP specifications (bluetooth.com); PipeWire /
-BlueZ codec negotiation.
+## Settings (per headset)
 
-## Rules for kernel code
+`%ProgramData%\Hearsmith\A2DP\settings.json`, read when a headset
+connects. Not in the UI yet:
 
-- Develop **only in a VM** (VMware or VirtualBox) with a USB Bluetooth
-  dongle passed through, WinDbg kernel debugging over KDNET.
-- **Driver Verifier** permanently enabled on our driver during tests.
-- **No floating point in the kernel**: all encoding happens in the service.
-- Annotate the IRQL of every function; check paged vs non-paged memory.
-  SAL annotations; static analysis (Code Analysis and CodeQL) with zero
-  warnings before every commit.
-- Test signing (self-generated certificate) during development. Microsoft
-  signing (EV + attestation) later, with a sponsor.
+```json
+{ "devices": { "AA:BB:CC:DD:EE:FF": { "quality": "balanced", "codec": "ldac" } } }
+```
+
+`quality`: `best` | `balanced` (default) | `stable`. `codec` (optional):
+`sbc` | `aptx` | `aptx-hd` | `ldac`; falls back to the automatic order
+(LDAC → aptX HD → aptX → SBC) when the headset doesn't offer it.
+
+## Trying it
+
+Best done in a VM (Hyper-V, VMware or VirtualBox) with a USB Bluetooth
+dongle passed through, Secure Boot off in the VM.
+
+1. Install a release that contains `a2dp\` next to `hearsmith.exe`
+   (official releases only: local builds have no package hashes and the
+   helper refuses them).
+2. Open the headset in Hearsmith → **Use Hearsmith for this headset
+   (experimental)**. The first time, Hearsmith turns on test mode and asks
+   you to restart; click the button again afterwards.
+3. Play music. *Details* shows the codec; the service log is in
+   `%ProgramData%\Hearsmith\A2DP\service.log`.
+4. **Stop using Hearsmith for this headset** (or *Put it back as it was*)
+   reinstalls the Windows driver. After the last headset, the service,
+   driver package and test certificate are removed too.
+
+> Before uninstalling Hearsmith, click *Stop using Hearsmith* on each
+> headset. Uninstalling the app leaves the driver in place (it keeps
+> working), and test mode stays on until you turn it off with
+> `bcdedit /set testsigning off` (admin) and restart.
+
+Driver development rules:
+
+- Develop **only in a VM**, WinDbg kernel debugging over KDNET.
+- **Driver Verifier** on `hearsmith_a2dp.sys` during tests.
+- **No floating point in the kernel** (the build script checks).
+- IRQL / SAL annotations on every function; paged code marked; Code
+  Analysis with zero warnings.
+- Test signing with a throw-away certificate per release (its private key
+  is deleted right after signing). Microsoft signing (EV + attestation)
+  later, with a sponsor.
 - **Never touch the A2DP node of a device the user did not tick.**
 
-## Milestones
+## Next
 
-1. The driver takes the A2DP node in a VM and logs the codecs offered by
-   the headset (test device: Sonos Ace). `service/` already decodes them.
-2. SBC stream with a test tone.
-3. Windows audio output.
-4. aptX and aptX HD.
-5. LDAC.
-6. Latency setting.
+1. Real-headset testing (first device: Sonos Ace).
+2. Quality / codec choice in *Details*; latency setting.
+3. AVRCP absolute volume.
+4. Remove the audio endpoint while the headset is disconnected.
+5. Microsoft-signed driver, so test mode is no longer needed.

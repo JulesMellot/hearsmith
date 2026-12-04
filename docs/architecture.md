@@ -22,7 +22,10 @@ core/                hearsmith-core
 helper/              hearsmith-helper.exe — elevated, one whitelisted action
 modules/hdmi/        M1 — EDID/CTA-861 parsing, IEC 61937 probe, Store apps
 modules/bt-basic/    M2 — Hands-Free service, microphone sessions
-modules/bt-driver/   M3 — design notes + AVDTP/codec parsing (service side)
+modules/bt-driver/   M3 — experimental A2DP driver (optional)
+  codecs/            SBC, aptX, aptX HD, LDAC encoders
+  driver/            KMDF/ACX kernel driver (C++, WDK)
+  service/           hearsmith-a2dp-service.exe: AVDTP + encoding
 locales/<lang>/      Fluent translation files, embedded at build time
 packaging/           Inno Setup script, winget manifest templates
 ```
@@ -86,12 +89,21 @@ inverse, so undoing never removes something the user had before.
 | ----------------------- | -------------- | ------------------------------------------- |
 | Install / remove a Store app | user      | `winget … --source msstore`                 |
 | Enable / disable a Bluetooth service | admin (helper) | `BluetoothSetServiceState`        |
+| Turn Windows test mode on / off (M3) | admin (helper) | `bcdedit /set testsigning`        |
+| Use the experimental driver on one headset (M3) | admin (helper) | `SetupCopyOEMInf` + `DiInstallDevice` on that headset's A2DP node only |
 
 ## Privileges
 
 `hearsmith.exe` is `asInvoker`. `hearsmith-helper.exe` is
-`requireAdministrator` and accepts a single, whitelisted command
-(`set-service <mac> 111e on|off`); anything else exits with code 2.
+`requireAdministrator` and accepts one command per launch from a fixed
+list (`set-service <mac> 111e on|off`, `a2dp-driver <mac> on|off`,
+`test-signing on|off`); anything else exits with code 2.
+
+The experimental driver package (`a2dp\` next to the helper) is checked
+against SHA-256 hashes compiled into the release helper before anything is
+installed, so a modified portable folder cannot get a different driver,
+certificate or service installed with admin rights. The codec service runs
+from `%ProgramFiles%\Hearsmith\A2DP`, never from the user's folder.
 
 ## Settings
 

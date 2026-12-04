@@ -192,12 +192,13 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
 name = "hearsmith"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "embed-manifest",
  "hearsmith-bt",
  "hearsmith-core",
  "hearsmith-hdmi",
+ "serde_json",
  "windows",
  "windows-core",
  "zip",
@@ -205,7 +206,7 @@ dependencies = [
 
 [[package]]
 name = "hearsmith-a2dp"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "hearsmith-codecs",
  "serde",
@@ -216,7 +217,7 @@ dependencies = [
 
 [[package]]
 name = "hearsmith-bt"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "hearsmith-core",
  "windows",
@@ -225,7 +226,7 @@ dependencies = [
 
 [[package]]
 name = "hearsmith-codecs"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "cc",
  "hearsmith-sbc-reference",
@@ -233,7 +234,7 @@ dependencies = [
 
 [[package]]
 name = "hearsmith-core"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "fluent-bundle",
  "fluent-langneg",
@@ -249,7 +250,7 @@ dependencies = [
 
 [[package]]
 name = "hearsmith-hdmi"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "hearsmith-core",
  "windows",
@@ -258,15 +259,17 @@ dependencies = [
 
 [[package]]
 name = "hearsmith-helper"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "embed-manifest",
  "hearsmith-bt",
+ "hearsmith-core",
+ "windows",
 ]
 
 [[package]]
 name = "hearsmith-sbc-reference"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "cc",
 ]

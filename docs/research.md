@@ -60,8 +60,10 @@ No public API reports the active A2DP codec on Windows 10/11. The
 Microsoft stack negotiates SBC (and AAC on recent builds), some vendor
 Bluetooth drivers add their own codecs, and none of them exposes which one
 is in use. **Status:** shown as
-"not visible yet" in *Details*; M3 will know it because our service does
-the negotiation.
+"not visible yet" in *Details* with the Windows driver. With the
+experimental M3 driver, the service does the negotiation itself and writes
+the codec to `%ProgramData%\Hearsmith\A2DP\status.json`, which the app
+reads.
 
 ## Detecting the switch to phone quality
 

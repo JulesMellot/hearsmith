@@ -24,7 +24,7 @@ Hearsmith is a small tray app that spots the classic Windows sound problems and 
 | Your TV or soundbar supports Dolby Atmos but you never get it | "Your LG TV supports Dolby Atmos. Install the free Dolby Access app to turn it on?"   | Installs Dolby Access from the Microsoft Store, then guides the last step. |
 | Same for DTS:X                                               | "Your receiver supports DTS:X…"                                                      | Installs DTS Sound Unbound, then guides the last step.                    |
 | The TV supports a format but Windows never sends it          | "…but Windows can't send it. Check the cable and the TV's audio setting."            | Explains what to check.                                                   |
-| Bluetooth codecs (aptX, aptX HD, LDAC)                       | *Coming with the optional driver (M3).*                                               |                                                                           |
+| Bluetooth codecs (aptX, aptX HD, LDAC)                       | *Experimental:* "Use Hearsmith for this headset" (needs Windows test mode).            | Replaces the Windows driver for that headset's music only; undoable.      |
 
 ## Made for everyone
 
@@ -90,8 +90,8 @@ More in [docs/architecture.md](docs/architecture.md) and the open questions in [
 - [x] **M1 – HDMI:** EDID / SAD parsing, Windows format probe, Store app install with consent, guided steps.
 - [x] **M2 – Bluetooth:** Bluetooth device list, per-device Hands-Free blocking, phone-quality detection.
 - [ ] **v0.1 release:** real-hardware testing, screenshots, winget submission.
-- [ ] **M3 milestone 1:** the driver takes over the A2DP node in a VM and logs the codecs offered by the headset.
-- [ ] **M3 next:** SBC stream with a test tone, Windows audio output, aptX / aptX HD, LDAC, latency setting.
+- [x] **M3 – experimental driver:** KMDF/ACX driver on the A2DP node of chosen headsets, AVDTP session, SBC / aptX / aptX HD / LDAC encoders, Windows audio output, per-headset opt-in with undo (test mode only).
+- [ ] **M3 next:** real-headset testing, quality / latency settings in the UI, AVRCP volume, Microsoft-signed driver.
 
 See [modules/bt-driver/README.md](modules/bt-driver/README.md) for the M3 plan.
 
