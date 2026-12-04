@@ -1,0 +1,37 @@
+name: Device report
+description: Tell us how Hearsmith behaved with your headphones, TV, soundbar or receiver.
+labels: ["device-report"]
+body:
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Brand and model (e.g. "Sonos Ace", "LG C9 + Denon AVR-X2300W")
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Settings → System → About (e.g. "Windows 11 24H2")
+  - type: input
+    id: version
+    attributes:
+      label: Hearsmith version
+  - type: textarea
+    id: said
+    attributes:
+      label: What Hearsmith said
+      description: The sentence shown for this device, and what happened when you clicked.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details section
+      description: Open the device in Hearsmith, expand "Details" and paste it here.
+      render: text
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected

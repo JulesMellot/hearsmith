@@ -1,0 +1,99 @@
+name: Release
+
+# Push a tag `vX.Y.Z` (or `vX.Y.Z-alpha.N`) whose version matches Cargo.toml
+# and that has notes in docs/release-notes/vX.Y.Z.md. The workflow builds,
+# tests, packages (installer + portable zip + checksums + winget manifests)
+# and publishes the GitHub release that the in-app updater reads.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      # Optional secret: a GitHub token allowed to open PRs on microsoft/winget-pkgs.
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Check tag, version and release notes
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $version = $tag.Substring(1)
+          $cargo = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($cargo -ne $version) { throw "Tag $tag does not match Cargo.toml version $cargo" }
+          $notes = "docs/release-notes/$tag.md"
+          if (-not (Test-Path $notes)) { throw "Missing release notes: $notes" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "NOTES=$notes" >> $env:GITHUB_ENV
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Build
+        run: cargo build --release --locked -p hearsmith -p hearsmith-helper
+
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist, stage | Out-Null
+          Copy-Item target/release/hearsmith.exe, target/release/hearsmith-helper.exe, README.md, LICENSE-MIT, LICENSE-APACHE stage/
+          # Marker read by the updater: this copy updates itself in place.
+          Set-Content stage/portable "Hearsmith portable edition" -Encoding ascii
+          Compress-Archive -Path stage/* -DestinationPath "dist/Hearsmith-$env:VERSION-portable-x64.zip"
+
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+          }
+          & $iscc "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\target\release" "/O$PWD\dist" packaging\inno\hearsmith.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+
+      - name: Checksums
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem dist -File | Sort-Object Name
+          $lines = $files | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
+          Set-Content dist/SHA256SUMS.txt -Value $lines -Encoding ascii
+          Get-Content dist/SHA256SUMS.txt
+
+      - name: winget manifests
+        shell: pwsh
+        run: |
+          pwsh packaging/winget/render.ps1 -Version $env:VERSION -InstallerPath "dist/Hearsmith-Setup-$env:VERSION-x64.exe" -OutDir winget
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winget-manifests-${{ github.ref_name }}
+          path: winget/
+
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $flags = @()
+          if ($env:VERSION.Contains("-")) { $flags += "--prerelease" } else { $flags += "--latest" }
+          gh release create "${{ github.ref_name }}" (Get-ChildItem dist -File).FullName `
+            --title "Hearsmith $env:VERSION" --notes-file $env:NOTES --verify-tag @flags
+
+      - name: Submit to winget (stable releases, optional)
+        if: ${{ !contains(github.ref_name, '-') && env.WINGET_TOKEN != '' }}
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          .\wingetcreate.exe submit --token $env:WINGET_TOKEN winget

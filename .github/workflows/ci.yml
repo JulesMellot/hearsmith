@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  portable:
+    name: Lint & test (Linux, portable crates)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  windows:
+    name: Build & test (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked -p hearsmith -p hearsmith-helper
+      - name: Size report
+        shell: pwsh
+        run: Get-ChildItem target/release/*.exe | Format-Table Name, @{n='KiB';e={[math]::Round($_.Length/1KB)}}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hearsmith-${{ github.sha }}-x64
+          path: |
+            target/release/hearsmith.exe
+            target/release/hearsmith-helper.exe
+          retention-days: 14

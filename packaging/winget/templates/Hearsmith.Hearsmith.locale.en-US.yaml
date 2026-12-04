@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: Hearsmith.Hearsmith
+PackageVersion: {{VERSION}}
+PackageLocale: en-US
+Publisher: Hearsmith contributors
+PublisherUrl: https://github.com/JulesMellot/hearsmith
+PublisherSupportUrl: https://github.com/JulesMellot/hearsmith/issues
+PackageName: Hearsmith
+PackageUrl: https://github.com/JulesMellot/hearsmith
+License: MIT OR Apache-2.0
+LicenseUrl: https://github.com/JulesMellot/hearsmith#license
+ShortDescription: Fix Bluetooth & HDMI audio on Windows. Free & open source.
+Description: Hearsmith – Fix Bluetooth & HDMI audio on Windows: aptX, aptX HD, LDAC, no more hands-free mode, Dolby Atmos & DTS:X setup. Free & open source.
+Moniker: hearsmith
+Tags:
+  - audio
+  - bluetooth
+  - hdmi
+  - headphones
+  - dolby-atmos
+  - dts-x
+  - aptx
+  - ldac
+  - tray
+ReleaseNotesUrl: {{RELEASE_URL}}
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0
