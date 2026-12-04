@@ -30,7 +30,7 @@ try {
         -getProperty:TargetPlatformVersion -getProperty:WDK_NuGet -getProperty:WDKContentRoot `
         -getProperty:WDKBinRoot -getProperty:WindowsSDKVersionedBinRoot -getProperty:InfToolPath `
         -getProperty:PlatformToolset -getProperty:VCTargetsPath -getProperty:Processor_Architecture
-    msbuild hearsmith_a2dp.vcxproj /m /p:Configuration=Release /p:Platform=x64 /p:RunCodeAnalysis=true /nologo /v:minimal
+    msbuild hearsmith_a2dp.vcxproj /m /p:Configuration=Release /p:Platform=x64 /p:RunCodeAnalysis=true /p:CodeAnalysisTreatWarningsAsErrors=true /nologo /v:minimal
     if ($LASTEXITCODE -ne 0) { throw "msbuild failed" }
 } finally {
     Pop-Location

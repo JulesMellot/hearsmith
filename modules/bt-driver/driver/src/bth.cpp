@@ -545,8 +545,8 @@ static NTSTATUS Hsa2dpCreateBrbRequest(
     return status;
 }
 
+/* Not paged: takes the device spin lock. */
 _Use_decl_annotations_
-HSA2DP_PAGED
 NTSTATUS Hsa2dpBthStart(PHSA2DP_DEVICE Dev)
 {
     WDF_MEMORY_DESCRIPTOR out;
@@ -554,7 +554,6 @@ NTSTATUS Hsa2dpBthStart(PHSA2DP_DEVICE Dev)
     struct _BRB_L2CA_REGISTER_SERVER brb;
     NTSTATUS status;
 
-    PAGED_CODE();
 
     if (!Dev->ProfileValid) {
         status = WdfFdoQueryForInterface(
@@ -598,6 +597,7 @@ NTSTATUS Hsa2dpBthStart(PHSA2DP_DEVICE Dev)
     }
 
     /* Incoming AVDTP connections, from this headset only. */
+    RtlZeroMemory(&brb, sizeof(brb));
     Dev->Profile.BthInitializeBrb((PBRB)&brb, BRB_L2CA_REGISTER_SERVER);
     brb.BtAddress = Dev->Address;
     brb.PSM = HSA2DP_PSM_AVDTP;
@@ -617,18 +617,17 @@ NTSTATUS Hsa2dpBthStart(PHSA2DP_DEVICE Dev)
     return STATUS_SUCCESS;
 }
 
+/* Not paged: takes the device spin lock. */
 _Use_decl_annotations_
-HSA2DP_PAGED
 VOID Hsa2dpBthStop(PHSA2DP_DEVICE Dev)
 {
-    PAGED_CODE();
-
     WdfSpinLockAcquire(Dev->Lock);
     Dev->Removed = TRUE;
     WdfSpinLockRelease(Dev->Lock);
 
     if (Dev->ServerHandle != NULL) {
         struct _BRB_L2CA_UNREGISTER_SERVER brb;
+        RtlZeroMemory(&brb, sizeof(brb));
         Dev->Profile.BthInitializeBrb((PBRB)&brb, BRB_L2CA_UNREGISTER_SERVER);
         brb.BtAddress = Dev->Address;
         brb.Psm = HSA2DP_PSM_AVDTP;

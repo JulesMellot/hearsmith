@@ -10,9 +10,11 @@ DECLARE_CONST_UNICODE_STRING(g_DosName, HSA2DP_DOS_NAME);
 
 /* Devices currently attached; guarded by g_ListLock (spin lock: lookups
    happen at DISPATCH_LEVEL). Control device creation / deletion is
-   serialised by g_ControlMutex at PASSIVE_LEVEL. */
+   serialised by g_ControlLock at PASSIVE_LEVEL. */
 static KSPIN_LOCK g_ListLock;
-static FAST_MUTEX g_ControlMutex;
+/* A synchronisation event used as a lock: unlike a fast mutex it keeps the
+   caller at PASSIVE_LEVEL, which WdfDeviceCreate and queue purges need. */
+static KEVENT g_ControlLock;
 static LONG g_Initialised = 0;
 static WDFDEVICE g_Control = NULL;
 static PHSA2DP_DEVICE g_Devices[HSA2DP_MAX_DEVICES];
@@ -24,12 +26,26 @@ static VOID Hsa2dpGlobalsInit(VOID)
 {
     if (InterlockedCompareExchange(&g_Initialised, 1, 0) == 0) {
         KeInitializeSpinLock(&g_ListLock);
-        ExInitializeFastMutex(&g_ControlMutex);
+        KeInitializeEvent(&g_ControlLock, SynchronizationEvent, TRUE);
         InterlockedExchange(&g_Initialised, 2);
     }
     while (InterlockedCompareExchange(&g_Initialised, 2, 2) != 2) {
         YieldProcessor();
     }
+}
+
+_IRQL_requires_(PASSIVE_LEVEL)
+static VOID Hsa2dpControlLock(VOID)
+{
+    KeEnterCriticalRegion();
+    (VOID)KeWaitForSingleObject(&g_ControlLock, Executive, KernelMode, FALSE, NULL);
+}
+
+_IRQL_requires_(PASSIVE_LEVEL)
+static VOID Hsa2dpControlUnlock(VOID)
+{
+    KeSetEvent(&g_ControlLock, IO_NO_INCREMENT, FALSE);
+    KeLeaveCriticalRegion();
 }
 
 _IRQL_requires_(PASSIVE_LEVEL)
@@ -91,18 +107,17 @@ static NTSTATUS Hsa2dpCreateManualQueue(_Out_ WDFQUEUE* Queue)
     return WdfIoQueueCreate(g_Control, &config, WDF_NO_OBJECT_ATTRIBUTES, Queue);
 }
 
+/* Not paged: takes spin locks. */
 _Use_decl_annotations_
-HSA2DP_PAGED
 NTSTATUS Hsa2dpControlAttach(WDFDRIVER Driver, PHSA2DP_DEVICE Dev)
 {
     NTSTATUS status = STATUS_SUCCESS;
     KIRQL irql;
     ULONG slot = HSA2DP_MAX_DEVICES;
 
-    PAGED_CODE();
-    Hsa2dpGlobalsInit();
+        Hsa2dpGlobalsInit();
 
-    ExAcquireFastMutex(&g_ControlMutex);
+    Hsa2dpControlLock();
     if (g_Control == NULL) {
         status = Hsa2dpCreateControlDevice(Driver);
     }
@@ -132,7 +147,7 @@ NTSTATUS Hsa2dpControlAttach(WDFDRIVER Driver, PHSA2DP_DEVICE Dev)
             status = STATUS_TOO_MANY_NODES;
         }
     }
-    ExReleaseFastMutex(&g_ControlMutex);
+    Hsa2dpControlUnlock();
     /* On failure the device creation fails and cleanup detaches. */
     return status;
 }
@@ -147,19 +162,18 @@ static VOID Hsa2dpDeleteQueue(_Inout_ WDFQUEUE* Queue)
     }
 }
 
+/* Not paged: takes spin locks. */
 _Use_decl_annotations_
-HSA2DP_PAGED
 VOID Hsa2dpControlDetach(PHSA2DP_DEVICE Dev)
 {
     KIRQL irql;
     BOOLEAN empty = TRUE;
 
-    PAGED_CODE();
-    if (InterlockedCompareExchange(&g_Initialised, 2, 2) != 2) {
+        if (InterlockedCompareExchange(&g_Initialised, 2, 2) != 2) {
         return;
     }
 
-    ExAcquireFastMutex(&g_ControlMutex);
+    Hsa2dpControlLock();
     KeAcquireSpinLock(&g_ListLock, &irql);
     for (ULONG i = 0; i < HSA2DP_MAX_DEVICES; i++) {
         if (g_Devices[i] == Dev) {
@@ -194,7 +208,7 @@ VOID Hsa2dpControlDetach(PHSA2DP_DEVICE Dev)
         WdfObjectDelete(g_Control);
         g_Control = NULL;
     }
-    ExReleaseFastMutex(&g_ControlMutex);
+    Hsa2dpControlUnlock();
 }
 
 /* Parks a request in one of the device's manual queues; caller holds the
@@ -237,6 +251,9 @@ static VOID Hsa2dpCompleteWith(_In_ WDFREQUEST Request, _In_reads_bytes_(Length)
 
     if (Length > 0) {
         status = WdfRequestRetrieveOutputBuffer(Request, Length, &buffer, &size);
+        if (NT_SUCCESS(status) && size < Length) {
+            status = STATUS_BUFFER_TOO_SMALL;
+        }
         if (NT_SUCCESS(status)) {
             RtlCopyMemory(buffer, Data, Length);
         }
