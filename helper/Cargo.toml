@@ -1,0 +1,14 @@
+[package]
+name = "hearsmith-helper"
+description = "Hearsmith elevated helper: runs one admin-only action, then exits"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+hearsmith-bt.workspace = true
+
+[build-dependencies]
+embed-manifest.workspace = true
