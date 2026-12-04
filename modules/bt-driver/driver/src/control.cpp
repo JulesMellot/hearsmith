@@ -333,7 +333,7 @@ _Use_decl_annotations_
 VOID Hsa2dpPcmWrite(PHSA2DP_DEVICE Dev, const UCHAR* Data, ULONG Length)
 {
     WDFREQUEST request;
-    ULONG_PTR bytes;
+    ULONG_PTR bytes = 0;
 
     WdfSpinLockAcquire(Dev->Lock);
     /* Service too slow: drop the oldest audio rather than grow latency. */
@@ -364,7 +364,7 @@ VOID Hsa2dpPcmFlushReaders(PHSA2DP_DEVICE Dev)
 {
     for (;;) {
         WDFREQUEST request;
-        ULONG_PTR bytes;
+        ULONG_PTR bytes = 0;
         WdfSpinLockAcquire(Dev->Lock);
         request = Hsa2dpPcmServeLocked(Dev, &bytes);
         WdfSpinLockRelease(Dev->Lock);
@@ -501,7 +501,7 @@ static VOID Hsa2dpEvtControlIoctl(
     }
     case IOCTL_HSA2DP_READ_PCM: {
         WDFREQUEST served;
-        ULONG_PTR bytes;
+        ULONG_PTR bytes = 0;
         WdfSpinLockAcquire(dev->Lock);
         status = Hsa2dpForwardLocked(Request, dev->PcmQueue);
         served = NT_SUCCESS(status) ? Hsa2dpPcmServeLocked(dev, &bytes) : NULL;
