@@ -34,7 +34,8 @@
     <MinimumVisualStudioVersion>17.0</MinimumVisualStudioVersion>
     <Configuration>Release</Configuration>
     <RootNamespace>hearsmith_a2dp</RootNamespace>
-    <WindowsTargetPlatformVersion>$(LatestTargetPlatformVersion)</WindowsTargetPlatformVersion>
+    <!-- Must match the WDK / SDK NuGet packages (packages.config). -->
+    <WindowsTargetPlatformVersion>10.0.28000.0</WindowsTargetPlatformVersion>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Label="Configuration">
