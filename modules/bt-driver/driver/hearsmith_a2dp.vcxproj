@@ -45,6 +45,7 @@
     <DriverTargetPlatform>Windows Driver</DriverTargetPlatform>
     <!-- Signed by CI with a per-release test certificate. -->
     <SignMode>Off</SignMode>
+    <EnableInf2cat>false</EnableInf2cat>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
     <UseDebugLibraries>true</UseDebugLibraries>

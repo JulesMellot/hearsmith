@@ -21,6 +21,12 @@ pub enum SystemAction {
     /// Enable or disable a Bluetooth service (e.g. Hands-Free, 0x111E) on one
     /// device. Needs the elevated helper.
     SetBluetoothService { address: String, service: String, enabled: bool },
+    /// Experimental (M3): drive the headset's A2DP node with the Hearsmith
+    /// driver instead of the Windows one. Needs the elevated helper.
+    UseA2dpDriver { address: String, enabled: bool },
+    /// Windows test mode (loads test-signed drivers). Needs the elevated
+    /// helper and a restart.
+    SetTestSigning { enabled: bool },
 }
 
 impl SystemAction {
@@ -32,6 +38,8 @@ impl SystemAction {
             Self::SetBluetoothService { address, service, enabled } => {
                 Self::SetBluetoothService { address, service, enabled: !enabled }
             }
+            Self::UseA2dpDriver { address, enabled } => Self::UseA2dpDriver { address, enabled: !enabled },
+            Self::SetTestSigning { enabled } => Self::SetTestSigning { enabled: !enabled },
         }
     }
 }
@@ -160,6 +168,8 @@ mod tests {
     struct FakeSystem {
         installed: HashSet<String>,
         disabled_services: HashSet<(String, String)>,
+        a2dp_driver: HashSet<String>,
+        test_signing: bool,
         fail_next: bool,
         executed: Vec<SystemAction>,
     }
@@ -172,6 +182,8 @@ mod tests {
                 SystemAction::SetBluetoothService { address, service, enabled } => {
                     self.disabled_services.contains(&(address.clone(), service.clone())) != *enabled
                 }
+                SystemAction::UseA2dpDriver { address, enabled } => self.a2dp_driver.contains(address) == *enabled,
+                SystemAction::SetTestSigning { enabled } => self.test_signing == *enabled,
             })
         }
 
@@ -195,6 +207,14 @@ mod tests {
                         self.disabled_services.insert(key);
                     }
                 }
+                SystemAction::UseA2dpDriver { address, enabled } => {
+                    if *enabled {
+                        self.a2dp_driver.insert(address.clone());
+                    } else {
+                        self.a2dp_driver.remove(address);
+                    }
+                }
+                SystemAction::SetTestSigning { enabled } => self.test_signing = *enabled,
             }
             Ok(())
         }
@@ -210,6 +230,23 @@ mod tests {
             service: "0000111e-0000-1000-8000-00805f9b34fb".into(),
             enabled: false,
         }
+    }
+
+    #[test]
+    fn experimental_driver_undo_goes_newest_first() {
+        let mut sys = FakeSystem::default();
+        let mut j = Journal::default();
+        let headset = "bt:aa:bb:cc:dd:ee:ff";
+        j.perform(&mut sys, headset, SystemAction::SetTestSigning { enabled: true }, 1).unwrap();
+        let driver = SystemAction::UseA2dpDriver { address: "aa:bb:cc:dd:ee:ff".into(), enabled: true };
+        j.perform(&mut sys, headset, driver, 2).unwrap();
+        assert!(sys.test_signing && sys.a2dp_driver.contains("aa:bb:cc:dd:ee:ff"));
+
+        assert_eq!(j.undo_device(&mut sys, headset).unwrap(), 2);
+        // Driver removed before test mode is switched off.
+        assert!(matches!(sys.executed[2], SystemAction::UseA2dpDriver { enabled: false, .. }));
+        assert_eq!(sys.executed[3], SystemAction::SetTestSigning { enabled: false });
+        assert!(!sys.test_signing && sys.a2dp_driver.is_empty());
     }
 
     #[test]

@@ -133,6 +133,27 @@ details-bt-codec = Codec: { $codec }
 details-bt-codec-unknown = Codec: not visible yet (needs the optional driver)
 details-bt-mic-users = Microphone in use by: { $apps }
 
+## Experimental driver (M3): one headset at a time, always undoable
+# Variables: $device
+
+a2dp-use = Use Hearsmith for this headset (experimental)
+a2dp-use-note = Better codecs (LDAC, aptX HD, aptX). Test version: needs Windows test mode.
+a2dp-stop = Stop using Hearsmith for this headset
+a2dp-stop-note = Go back to the Windows Bluetooth driver.
+a2dp-confirm-title = Try Hearsmith's Bluetooth driver on { $device }?
+a2dp-confirm-body = This is an early test version. Hearsmith replaces the Windows driver for the music part of this headset only, to use better codecs. Your other devices are not touched. “Put it back as it was” restores the Windows driver at any time. Windows will ask for your permission.
+a2dp-testmode-title = Windows test mode is needed first
+a2dp-testmode-body = Test mode lets Windows load drivers that Microsoft hasn't signed, like this test version. Windows then shows “Test Mode” in a corner of the screen. You'll need to restart your PC.
+a2dp-testmode-restart-title = Restart your PC
+a2dp-testmode-restart = Then open Hearsmith again, and click “Use Hearsmith for this headset” once more.
+a2dp-secure-boot-title = Secure Boot is on
+a2dp-secure-boot = Windows refuses test mode while Secure Boot is on, so the experimental driver can't run on this PC. Nothing was changed.
+a2dp-enabled = Done! { $device } now uses Hearsmith.
+a2dp-enabled-note = Play some music: the codec appears under “Details”. If you hear nothing, choose the headset again in the Windows sound output list.
+a2dp-disabled = { $device } uses the Windows Bluetooth driver again.
+error-a2dp-package = This copy of Hearsmith doesn't include the experimental driver. Use an official release.
+error-a2dp-failed = That didn't work. Make sure the headset is on and connected, then try again.
+
 ## Updates
 
 update-title = Hearsmith update

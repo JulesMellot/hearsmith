@@ -9,6 +9,9 @@
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod a2dp;
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     std::process::exit(run(&args));
@@ -27,6 +30,9 @@ fn run(args: &[String]) -> i32 {
                 Err(_) => exit::FAILED,
             }
         }
+        Some(HelperCommand::A2dpDriver { address, enabled: true }) => a2dp::enable(address),
+        Some(HelperCommand::A2dpDriver { address, enabled: false }) => a2dp::disable(address),
+        Some(HelperCommand::TestSigning { enabled }) => a2dp::set_test_signing(enabled),
     }
 }
 

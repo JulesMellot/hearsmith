@@ -85,6 +85,7 @@ const BTN_OPEN_SETTINGS: i32 = 106;
 const BTN_UPDATE_INSTALL: i32 = 107;
 const BTN_UPDATE_LATER: i32 = 108;
 const BTN_UPDATE_SKIP: i32 = 109;
+const BTN_A2DP: i32 = 110;
 const BTN_OK: i32 = 1; // IDOK
 
 enum Balloon {
@@ -370,9 +371,33 @@ fn gather_hdmi() -> Vec<Device> {
         .collect()
 }
 
+/// Experimental driver: codec in use per headset (`aa:bb:…` → "LDAC
+/// 660 kbps"), from the status file its service writes.
+fn a2dp_codecs() -> std::collections::HashMap<String, String> {
+    let base = std::env::var_os("ProgramData").map_or_else(|| "C:\\ProgramData".into(), std::path::PathBuf::from);
+    let path = base.join("Hearsmith").join("A2DP").join("status.json");
+    let Some(json) = std::fs::read(path).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else {
+        return Default::default();
+    };
+    let Some(devices) = json.get("devices").and_then(|d| d.as_object()) else { return Default::default() };
+    devices
+        .iter()
+        .filter_map(|(address, status)| {
+            let codec = status.get("codec")?.as_str()?;
+            Some((address.to_ascii_lowercase(), codec.to_owned()))
+        })
+        .collect()
+}
+
+/// Release builds ship the experimental driver in `a2dp\` next to the app.
+fn a2dp_package_available() -> bool {
+    std::env::current_exe().map(|exe| exe.with_file_name("a2dp").join("hearsmith_a2dp.inf").is_file()).unwrap_or(false)
+}
+
 impl App {
     fn gather_bluetooth(&self) -> Vec<Device> {
         let Some(watcher) = &self.watchers.bluetooth else { return Vec::new() };
+        let a2dp_codecs = a2dp_codecs();
         watcher
             .audio_devices()
             .into_iter()
@@ -390,7 +415,7 @@ impl App {
                         connected: d.connected,
                         handsfree: hearsmith_bt::windows::handsfree_state(addr),
                         mic_users,
-                        codec: None,
+                        codec: a2dp_codecs.get(&format_mac(addr)).cloned(),
                     }),
                 })
             })
@@ -557,14 +582,26 @@ impl App {
                 ));
             }
         }
-        if self.journal.can_undo(id) {
-            buttons.push((BTN_UNDO, format!("{}\n{}", loc.text("button-undo"), loc.text("button-undo-note"))));
-        }
-        let worst = findings.iter().map(|f| f.severity).max().unwrap_or(Severity::Ok);
         let address = match &device.kind {
             DeviceKind::Bluetooth(f) => Some(f.address.clone()),
             DeviceKind::HdmiOutput(_) => None,
         };
+        // Experimental driver (M3): only for headsets the user manages, and
+        // only in builds that carry the driver.
+        let a2dp = match &address {
+            Some(a) if managed && a2dp_package_available() => {
+                parse_mac(a).and_then(hearsmith_bt::a2dp_windows::uses_hearsmith_driver).map(|using| (a.clone(), using))
+            }
+            _ => None,
+        };
+        if let Some((_, using)) = &a2dp {
+            let (label, note) = if *using { ("a2dp-stop", "a2dp-stop-note") } else { ("a2dp-use", "a2dp-use-note") };
+            buttons.push((BTN_A2DP, format!("{}\n{}", loc.text(label), loc.text(note))));
+        }
+        if self.journal.can_undo(id) {
+            buttons.push((BTN_UNDO, format!("{}\n{}", loc.text("button-undo"), loc.text("button-undo-note"))));
+        }
+        let worst = findings.iter().map(|f| f.severity).max().unwrap_or(Severity::Ok);
         Some(DeviceScreen {
             dialog: Dialog {
                 title: loc.text("app-name"),
@@ -583,6 +620,7 @@ impl App {
             name: device.name.clone(),
             proposal,
             address,
+            a2dp,
         })
     }
 }
@@ -592,6 +630,8 @@ struct DeviceScreen {
     name: String,
     proposal: Option<ProposalKind>,
     address: Option<String>,
+    /// Address and whether the experimental driver is in use.
+    a2dp: Option<(String, bool)>,
 }
 
 fn open_overview() {
@@ -639,6 +679,11 @@ fn open_device(id: &str) {
                 return;
             }
             (BTN_UNDO, _) => undo(id),
+            (BTN_A2DP, _) => {
+                if let Some((address, using)) = &screen.a2dp {
+                    experimental_driver(id, &screen.name, address, *using);
+                }
+            }
             _ => return,
         }
     }
@@ -656,6 +701,7 @@ fn show_error(error: &Error, fallback_id: &str) {
         let id = match error {
             Error::Cancelled => "error-elevation-declined",
             Error::Missing("winget") => "error-winget-missing",
+            Error::Missing("a2dp-package") => "error-a2dp-package",
             _ => fallback_id,
         };
         Dialog {
@@ -740,6 +786,71 @@ fn fix(device_id: &str, name: &str, address: Option<&str>, proposal: ProposalKin
             }
         }
         _ => {}
+    }
+    with_app(|a| {
+        a.topology_dirty = true;
+        a.refresh();
+    });
+}
+
+/// A plain message box with one sentence.
+fn inform(instruction: String, content: String, icon: Icon) {
+    if let Some(d) =
+        with_app(|a| Dialog { title: a.loc.text("app-name"), instruction, content, icon, ..Default::default() })
+    {
+        d.show();
+    }
+}
+
+/// Asks before doing something; `true` when the user chose Continue.
+fn confirm(instruction: String, content: String) -> bool {
+    let Some(dialog) = with_app(|a| Dialog {
+        title: a.loc.text("app-name"),
+        instruction,
+        content,
+        icon: Icon::Warning,
+        buttons: vec![(BTN_CONTINUE, a.loc.text("confirm-continue"))],
+        close_label: CloseButton::Cancel,
+        ..Default::default()
+    }) else {
+        return false;
+    };
+    dialog.show().button == BTN_CONTINUE
+}
+
+/// Experimental (M3): switch one headset to (or back from) the Hearsmith
+/// driver. Test mode first if needed; every step goes through the journal,
+/// so "Put it back" undoes all of it.
+fn experimental_driver(device_id: &str, name: &str, address: &str, using: bool) {
+    use hearsmith_bt::a2dp_windows::{secure_boot_enabled, test_signing_active};
+    let t = |id: &str| with_app(|a| a.loc.text(id)).unwrap_or_default();
+    let t1 = |id: &str| with_app(|a| a.loc.format1(id, "device", name)).unwrap_or_default();
+
+    let enabled = !using;
+    if enabled {
+        if !confirm(t1("a2dp-confirm-title"), t("a2dp-confirm-body")) {
+            return;
+        }
+        if !test_signing_active() {
+            if secure_boot_enabled() {
+                inform(t("a2dp-secure-boot-title"), t("a2dp-secure-boot"), Icon::Error);
+                return;
+            }
+            if !confirm(t("a2dp-testmode-title"), t("a2dp-testmode-body")) {
+                return;
+            }
+            match perform(device_id, SystemAction::SetTestSigning { enabled: true }, t("progress-applying")) {
+                Ok(()) => inform(t("a2dp-testmode-restart-title"), t("a2dp-testmode-restart"), Icon::Info),
+                Err(e) => show_error(&e, "result-failed"),
+            }
+            return;
+        }
+    }
+    let action = SystemAction::UseA2dpDriver { address: address.to_owned(), enabled };
+    match perform(device_id, action, t("progress-applying")) {
+        Ok(()) if enabled => inform(t1("a2dp-enabled"), t("a2dp-enabled-note"), Icon::Info),
+        Ok(()) => inform(t1("a2dp-disabled"), String::new(), Icon::Info),
+        Err(e) => show_error(&e, "error-a2dp-failed"),
     }
     with_app(|a| {
         a.topology_dirty = true;

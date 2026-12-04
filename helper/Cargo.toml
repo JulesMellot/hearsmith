@@ -9,6 +9,17 @@ authors.workspace = true
 
 [dependencies]
 hearsmith-bt.workspace = true
+hearsmith-core.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
+    "Win32_System_Services",
+] }
 
 [build-dependencies]
 embed-manifest.workspace = true

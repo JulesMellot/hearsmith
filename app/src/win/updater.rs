@@ -34,6 +34,15 @@ pub fn check(skipped: Option<&str>) -> CheckResult {
     }
 }
 
+/// Files of the experimental driver package (`a2dp/` in the portable zip).
+const A2DP_FILES: [&str; 5] = [
+    "hearsmith_a2dp.inf",
+    "hearsmith_a2dp.sys",
+    "hearsmith_a2dp.cat",
+    "hearsmith_a2dp.cer",
+    "hearsmith-a2dp-service.exe",
+];
+
 fn exe_dir() -> Result<PathBuf> {
     let exe = std::env::current_exe()?;
     exe.parent().map(Path::to_path_buf).ok_or_else(|| Error::Invalid("no exe directory".into()))
@@ -103,6 +112,15 @@ pub fn download_and_apply(release: &Release) -> Result<()> {
                 entry.read_to_end(&mut bytes)?;
                 files.push((wanted, bytes));
             }
+            // Experimental driver package (optional): fixed names only.
+            let mut a2dp = Vec::new();
+            for wanted in A2DP_FILES {
+                if let Ok(mut entry) = archive.by_name(&format!("a2dp/{wanted}")) {
+                    let mut bytes = Vec::new();
+                    entry.read_to_end(&mut bytes)?;
+                    a2dp.push((wanted, bytes));
+                }
+            }
             // A running executable can be renamed but not overwritten.
             for (wanted, bytes) in &files {
                 let target = dir.join(wanted);
@@ -110,6 +128,13 @@ pub fn download_and_apply(release: &Release) -> Result<()> {
                     std::fs::rename(&target, target.with_extension("exe.old"))?;
                 }
                 std::fs::write(&target, bytes)?;
+            }
+            if !a2dp.is_empty() {
+                let sub = dir.join("a2dp");
+                std::fs::create_dir_all(&sub)?;
+                for (wanted, bytes) in &a2dp {
+                    std::fs::write(sub.join(wanted), bytes)?;
+                }
             }
             Command::new(dir.join("hearsmith.exe")).arg("--after-update").spawn()?;
         }

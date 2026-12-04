@@ -1,9 +1,9 @@
 //! Runs journal actions for real: winget for Store apps, the elevated
-//! helper for Bluetooth services.
+//! helper for Bluetooth services, the experimental driver and test mode.
 
 use std::os::windows::ffi::OsStrExt;
 
-use hearsmith_bt::{HelperCommand, exit, parse_mac, uuid16_of};
+use hearsmith_bt::{HelperCommand, a2dp_windows, exit, parse_mac, uuid16_of};
 use hearsmith_core::actions::{Executor, SystemAction};
 use hearsmith_core::{Error, Result};
 use hearsmith_hdmi::{DOLBY_ACCESS, DTS_SOUND_UNBOUND, StoreApp};
@@ -62,8 +62,12 @@ pub fn run_helper(cmd: &HelperCommand) -> Result<()> {
             return Err(Error::System("helper did not finish".into()));
         }
         match code as i32 {
-            exit::OK => Ok(()),
+            // Restarts are announced by the caller (test mode).
+            exit::OK | exit::RESTART_NEEDED => Ok(()),
             exit::NOT_FOUND => Err(Error::System("Bluetooth device not found".into())),
+            exit::NO_PACKAGE => Err(Error::Missing("a2dp-package")),
+            exit::TEST_MODE_OFF => Err(Error::System("Windows test mode is off".into())),
+            exit::SECURE_BOOT => Err(Error::System("Secure Boot forbids test mode".into())),
             other => Err(Error::System(format!("helper failed with code {other}"))),
         }
     }
@@ -84,6 +88,11 @@ impl Executor for SystemExecutor {
                 let (addr, svc) = bt_target(address, service)?;
                 hearsmith_bt::windows::service_enabled(addr, svc) == Some(*enabled)
             }
+            SystemAction::UseA2dpDriver { address, enabled } => {
+                let addr = parse_mac(address).ok_or_else(|| Error::Invalid(format!("bad address {address}")))?;
+                a2dp_windows::uses_hearsmith_driver(addr).unwrap_or(false) == *enabled
+            }
+            SystemAction::SetTestSigning { enabled } => a2dp_windows::test_signing_active() == *enabled,
         })
     }
 
@@ -97,6 +106,11 @@ impl Executor for SystemExecutor {
                 let (address, service) = bt_target(address, service)?;
                 run_helper(&HelperCommand::SetService { address, service, enabled: *enabled })
             }
+            SystemAction::UseA2dpDriver { address, enabled } => {
+                let address = parse_mac(address).ok_or_else(|| Error::Invalid(format!("bad address {address}")))?;
+                run_helper(&HelperCommand::A2dpDriver { address, enabled: *enabled })
+            }
+            SystemAction::SetTestSigning { enabled } => run_helper(&HelperCommand::TestSigning { enabled: *enabled }),
         }
     }
 }

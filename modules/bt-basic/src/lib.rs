@@ -9,6 +9,8 @@
 //!   Hands-Free capture endpoint.
 
 #[cfg(windows)]
+pub mod a2dp_windows;
+#[cfg(windows)]
 pub mod windows;
 
 /// Hands-Free profile service class (HFP), 0x111E.
@@ -71,12 +73,31 @@ pub fn app_display_name(exe_path: &str) -> String {
     KNOWN.iter().find(|(k, _)| *k == lower).map(|(_, v)| (*v).to_owned()).unwrap_or_else(|| stem.to_owned())
 }
 
-/// The one thing the elevated helper can be asked to do, and how it is
+/// Device instance IDs of the A2DP (Audio Sink, 0x110B) node of a headset
+/// start with this; the address follows near the end.
+pub const A2DP_INSTANCE_PREFIX: &str = r"BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}";
+
+/// Kernel service name of the experimental Hearsmith A2DP driver.
+pub const A2DP_DRIVER_SERVICE: &str = "hearsmith_a2dp";
+
+/// Is `instance_id` the A2DP node of the headset at `address`?
+/// (`BTHENUM\{0000110b-…}_VID&…\8&2a1b&0&A0B1C2D3E4F5_C00000000`)
+pub fn is_a2dp_instance(instance_id: &str, address: u64) -> bool {
+    let id = instance_id.to_ascii_uppercase();
+    id.starts_with(A2DP_INSTANCE_PREFIX) && id.contains(&format!("&{address:012X}_"))
+}
+
+/// The things the elevated helper can be asked to do, and how they are
 /// passed on its command line. Shared by the app (caller) and the helper.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HelperCommand {
     /// Enable / disable a Bluetooth service on one paired device.
     SetService { address: u64, service: u16, enabled: bool },
+    /// Use (or stop using) the experimental Hearsmith driver for the A2DP
+    /// node of one headset.
+    A2dpDriver { address: u64, enabled: bool },
+    /// Windows test mode (test-signed drivers). Takes effect after a restart.
+    TestSigning { enabled: bool },
 }
 
 /// Exit codes of the helper.
@@ -85,6 +106,26 @@ pub mod exit {
     pub const BAD_ARGS: i32 = 2;
     pub const NOT_FOUND: i32 = 3;
     pub const FAILED: i32 = 4;
+    /// Test mode is off (or not active until the next restart).
+    pub const TEST_MODE_OFF: i32 = 5;
+    /// Secure Boot forbids test mode.
+    pub const SECURE_BOOT: i32 = 6;
+    /// This build has no driver package (local build, or files missing).
+    pub const NO_PACKAGE: i32 = 7;
+    /// Done, but Windows wants a restart.
+    pub const RESTART_NEEDED: i32 = 8;
+}
+
+fn on_off(enabled: bool) -> String {
+    if enabled { "on" } else { "off" }.into()
+}
+
+fn parse_on_off(text: &str) -> Option<bool> {
+    match text {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    }
 }
 
 /// Services the helper may touch. Anything else is refused.
@@ -93,12 +134,11 @@ pub const ALLOWED_SERVICES: &[u16] = &[HANDSFREE_UUID16];
 impl HelperCommand {
     pub fn to_args(&self) -> Vec<String> {
         match self {
-            Self::SetService { address, service, enabled } => vec![
-                "set-service".into(),
-                format_mac(*address),
-                format!("{service:04x}"),
-                if *enabled { "on" } else { "off" }.into(),
-            ],
+            Self::SetService { address, service, enabled } => {
+                vec!["set-service".into(), format_mac(*address), format!("{service:04x}"), on_off(*enabled)]
+            }
+            Self::A2dpDriver { address, enabled } => vec!["a2dp-driver".into(), format_mac(*address), on_off(*enabled)],
+            Self::TestSigning { enabled } => vec!["test-signing".into(), on_off(*enabled)],
         }
     }
 
@@ -110,12 +150,14 @@ impl HelperCommand {
                 if !ALLOWED_SERVICES.contains(&service) {
                     return None;
                 }
-                let enabled = match state.as_ref() {
-                    "on" => true,
-                    "off" => false,
-                    _ => return None,
-                };
+                let enabled = parse_on_off(state.as_ref())?;
                 Some(Self::SetService { address, service, enabled })
+            }
+            [cmd, addr, state] if cmd.as_ref() == "a2dp-driver" => {
+                Some(Self::A2dpDriver { address: parse_mac(addr.as_ref())?, enabled: parse_on_off(state.as_ref())? })
+            }
+            [cmd, state] if cmd.as_ref() == "test-signing" => {
+                Some(Self::TestSigning { enabled: parse_on_off(state.as_ref())? })
             }
             _ => None,
         }
@@ -135,6 +177,26 @@ mod tests {
         assert_eq!(parse_mac("aa:bb"), None);
         assert_eq!(parse_mac("zz:bb:0c:dd:ee:0f"), None);
         assert_eq!(device_id(a), "bt:aa:bb:0c:dd:ee:0f");
+    }
+
+    #[test]
+    fn new_commands_round_trip() {
+        for cmd in [
+            HelperCommand::A2dpDriver { address: 0xA0B1C2D3E4F5, enabled: true },
+            HelperCommand::TestSigning { enabled: false },
+        ] {
+            assert_eq!(HelperCommand::from_args(&cmd.to_args()), Some(cmd));
+        }
+    }
+
+    #[test]
+    fn a2dp_instances() {
+        let id =
+            r"BTHENUM\{0000110b-0000-1000-8000-00805f9b34fb}_VID&0001054C_PID&0D58\8&2A1B&0&A0B1C2D3E4F5_C00000000";
+        assert!(is_a2dp_instance(id, 0xA0B1C2D3E4F5));
+        assert!(!is_a2dp_instance(id, 0xA0B1C2D3E4F6));
+        let hfp = id.replace("110b", "111e");
+        assert!(!is_a2dp_instance(&hfp, 0xA0B1C2D3E4F5));
     }
 
     #[test]
@@ -165,6 +227,8 @@ mod tests {
         assert_eq!(HelperCommand::from_args(&["set-service", "nope", "111e", "off"]), None);
         assert_eq!(HelperCommand::from_args(&["set-service", "11:22:33:44:55:66", "111e", "maybe"]), None);
         assert_eq!(HelperCommand::from_args(&["format", "c:"]), None);
+        assert_eq!(HelperCommand::from_args(&["a2dp-driver", "11:22:33:44:55:66", "yes"]), None);
+        assert_eq!(HelperCommand::from_args(&["test-signing", "on", "now"]), None);
         assert_eq!(HelperCommand::from_args::<&str>(&[]), None);
     }
 }

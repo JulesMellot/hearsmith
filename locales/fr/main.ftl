@@ -128,6 +128,27 @@ details-bt-codec = Codec : { $codec }
 details-bt-codec-unknown = Codec : pas encore visible (nécessite le pilote optionnel)
 details-bt-mic-users = Micro utilisé par : { $apps }
 
+## Pilote expérimental (M3) : un casque à la fois, toujours annulable
+# Variables : $device
+
+a2dp-use = Utiliser Hearsmith pour ce casque (expérimental)
+a2dp-use-note = De meilleurs codecs (LDAC, aptX HD, aptX). Version de test : nécessite le mode test de Windows.
+a2dp-stop = Ne plus utiliser Hearsmith pour ce casque
+a2dp-stop-note = Revenir au pilote Bluetooth de Windows.
+a2dp-confirm-title = Essayer le pilote Bluetooth de Hearsmith sur { $device } ?
+a2dp-confirm-body = C'est une première version de test. Hearsmith remplace le pilote de Windows pour la partie musique de ce casque uniquement, afin d'utiliser de meilleurs codecs. Tes autres appareils ne sont pas touchés. « Revenir comme avant » rétablit le pilote de Windows à tout moment. Windows va te demander ton autorisation.
+a2dp-testmode-title = Il faut d'abord activer le mode test de Windows
+a2dp-testmode-body = Le mode test permet à Windows de charger des pilotes que Microsoft n'a pas signés, comme cette version de test. Windows affiche alors « Mode test » dans un coin de l'écran. Il faudra redémarrer ton PC.
+a2dp-testmode-restart-title = Redémarre ton PC
+a2dp-testmode-restart = Ensuite, rouvre Hearsmith et clique à nouveau sur « Utiliser Hearsmith pour ce casque ».
+a2dp-secure-boot-title = Le démarrage sécurisé est activé
+a2dp-secure-boot = Windows refuse le mode test tant que le démarrage sécurisé (Secure Boot) est activé : le pilote expérimental ne peut pas fonctionner sur ce PC. Rien n'a été modifié.
+a2dp-enabled = C'est fait ! { $device } utilise maintenant Hearsmith.
+a2dp-enabled-note = Lance de la musique : le codec apparaît dans « Détails ». Si tu n'entends rien, choisis à nouveau le casque dans la liste des sorties audio de Windows.
+a2dp-disabled = { $device } utilise à nouveau le pilote Bluetooth de Windows.
+error-a2dp-package = Cette copie de Hearsmith ne contient pas le pilote expérimental. Utilise une version officielle.
+error-a2dp-failed = Ça n'a pas marché. Vérifie que le casque est allumé et connecté, puis réessaie.
+
 ## Mises à jour
 
 update-title = Mise à jour de Hearsmith
