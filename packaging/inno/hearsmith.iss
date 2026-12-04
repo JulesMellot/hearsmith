@@ -55,6 +55,9 @@ Name: "autostart"; Description: "{cm:StartWithWindows}"
 [Files]
 Source: "{#SourceDir}\hearsmith.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\hearsmith-helper.exe"; DestDir: "{app}"; Flags: ignoreversion
+; Experimental A2DP driver package (release builds only; installed on a
+; headset only when the user asks, through the helper).
+Source: "{#SourceDir}\a2dp\*"; DestDir: "{app}\a2dp"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\..\assets\hearsmith.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE-MIT"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion

@@ -22,7 +22,7 @@ jobs:
       # Optional secret: a GitHub token allowed to open PRs on microsoft/winget-pkgs.
       WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -41,8 +41,38 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
+      - uses: microsoft/setup-msbuild@v2
+
+      - uses: NuGet/setup-nuget@v2
+
+      # The experimental A2DP driver (M3). Fail-soft: if the WDK build or the
+      # test-signing fails, the release ships without it and the app simply
+      # does not offer the experimental mode.
+      - name: Experimental A2DP driver
+        id: driver
+        continue-on-error: true
+        shell: pwsh
+        run: pwsh packaging/driver/build.ps1 -OutDir target/release/a2dp -Sign -Version $env:VERSION
+
       - name: Build
-        run: cargo build --release --locked -p hearsmith -p hearsmith-helper
+        shell: pwsh
+        run: |
+          $a2dp = "target/release/a2dp"
+          if ("${{ steps.driver.outcome }}" -eq "success") {
+            cargo build --release --locked -p hearsmith-a2dp --bin hearsmith-a2dp-service
+            if ($LASTEXITCODE -ne 0) { throw "service build failed" }
+            Copy-Item target/release/hearsmith-a2dp-service.exe $a2dp/
+            # The helper only installs files whose SHA-256 matches these.
+            $env:HEARSMITH_A2DP_CERT_SHA256 = (Get-FileHash "$a2dp/hearsmith_a2dp.cer" -Algorithm SHA256).Hash.ToLower()
+            $env:HEARSMITH_A2DP_CAT_SHA256 = (Get-FileHash "$a2dp/hearsmith_a2dp.cat" -Algorithm SHA256).Hash.ToLower()
+            $env:HEARSMITH_A2DP_SERVICE_SHA256 = (Get-FileHash "$a2dp/hearsmith-a2dp-service.exe" -Algorithm SHA256).Hash.ToLower()
+            Get-ChildItem $a2dp | Format-Table Name, Length
+          } else {
+            Write-Host "::warning::Experimental A2DP driver not built; releasing without it."
+            Remove-Item -Recurse -Force $a2dp -ErrorAction SilentlyContinue
+          }
+          cargo build --release --locked -p hearsmith -p hearsmith-helper
+          if ($LASTEXITCODE -ne 0) { throw "build failed" }
 
       - name: Portable zip
         shell: pwsh
@@ -51,6 +81,7 @@ jobs:
           Copy-Item target/release/hearsmith.exe, target/release/hearsmith-helper.exe, README.md, LICENSE-MIT, LICENSE-APACHE stage/
           # Marker read by the updater: this copy updates itself in place.
           Set-Content stage/portable "Hearsmith portable edition" -Encoding ascii
+          if (Test-Path target/release/a2dp) { Copy-Item -Recurse target/release/a2dp stage/a2dp }
           Compress-Archive -Path stage/* -DestinationPath "dist/Hearsmith-$env:VERSION-portable-x64.zip"
 
       - name: Installer (Inno Setup)

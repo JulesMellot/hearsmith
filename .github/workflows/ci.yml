@@ -16,7 +16,7 @@ jobs:
     name: Lint & test (Linux, portable crates)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -29,7 +29,7 @@ jobs:
     name: Build & test (Windows)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -46,4 +46,20 @@ jobs:
           path: |
             target/release/hearsmith.exe
             target/release/hearsmith-helper.exe
+          retention-days: 14
+
+  driver:
+    name: Experimental A2DP driver (WDK)
+    runs-on: windows-latest
+    # Kernel code for M3. Built and statically analysed, never shipped from CI.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: microsoft/setup-msbuild@v2
+      - uses: NuGet/setup-nuget@v2
+      - run: pwsh packaging/driver/build.ps1 -OutDir out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hearsmith-a2dp-driver-${{ github.sha }}
+          path: out/
           retention-days: 14
