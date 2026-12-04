@@ -173,8 +173,15 @@ typedef struct _HSA2DP_TIMER_CONTEXT {
 
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(HSA2DP_TIMER_CONTEXT, GetTimerContext)
 
+/*
+ * Functions shared between files have C linkage: code_seg("PAGE") changes
+ * the C++ decorated name, so a paged definition would not match a plain
+ * C++ declaration at link time.
+ */
+extern "C" {
+
 /* driver.cpp */
-extern "C" DRIVER_INITIALIZE DriverEntry;
+DRIVER_INITIALIZE DriverEntry;
 EVT_WDF_DRIVER_DEVICE_ADD Hsa2dpEvtDeviceAdd;
 EVT_WDF_DEVICE_PREPARE_HARDWARE Hsa2dpEvtPrepareHardware;
 EVT_WDF_DEVICE_RELEASE_HARDWARE Hsa2dpEvtReleaseHardware;
@@ -223,3 +230,5 @@ NTSTATUS Hsa2dpBthSend(
 /* audio.cpp */
 _IRQL_requires_(PASSIVE_LEVEL)
 NTSTATUS Hsa2dpAudioCreateCircuit(_In_ PHSA2DP_DEVICE Dev);
+
+} /* extern "C" */
