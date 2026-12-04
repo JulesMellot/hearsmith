@@ -25,6 +25,11 @@ Push-Location $driver
 try {
     nuget restore packages.config -PackagesDirectory packages -NonInteractive
     if ($LASTEXITCODE -ne 0) { throw "nuget restore failed" }
+    # Where the WDK tools resolve to (helps when a runner image changes).
+    msbuild hearsmith_a2dp.vcxproj /p:Configuration=Release /p:Platform=x64 /nologo `
+        -getProperty:TargetPlatformVersion -getProperty:WDK_NuGet -getProperty:WDKContentRoot `
+        -getProperty:WDKBinRoot -getProperty:WindowsSDKVersionedBinRoot -getProperty:InfToolPath `
+        -getProperty:PlatformToolset -getProperty:VCTargetsPath -getProperty:Processor_Architecture
     msbuild hearsmith_a2dp.vcxproj /m /p:Configuration=Release /p:Platform=x64 /p:RunCodeAnalysis=true /nologo /v:minimal
     if ($LASTEXITCODE -ne 0) { throw "msbuild failed" }
 } finally {
