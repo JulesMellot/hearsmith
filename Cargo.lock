@@ -206,6 +206,13 @@ dependencies = [
 [[package]]
 name = "hearsmith-a2dp"
 version = "0.1.0-alpha.1"
+dependencies = [
+ "hearsmith-codecs",
+ "serde",
+ "serde_json",
+ "windows",
+ "windows-core",
+]
 
 [[package]]
 name = "hearsmith-bt"

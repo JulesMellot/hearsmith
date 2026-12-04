@@ -94,6 +94,66 @@ impl Header {
     }
 }
 
+/// AVDTP error codes (AVDTP 1.3, §8.20.6.2) used by Hearsmith.
+pub mod error {
+    pub const BAD_ACP_SEID: u8 = 0x12;
+    pub const SEP_IN_USE: u8 = 0x13;
+    pub const SEP_NOT_IN_USE: u8 = 0x14;
+    pub const BAD_SERV_CATEGORY: u8 = 0x17;
+    pub const BAD_PAYLOAD_FORMAT: u8 = 0x18;
+    pub const NOT_SUPPORTED_COMMAND: u8 = 0x19;
+    pub const UNSUPPORTED_CONFIGURATION: u8 = 0x29;
+    pub const BAD_STATE: u8 = 0x31;
+}
+
+/// Service category ids (AVDTP §8.21.1).
+pub mod category {
+    pub const MEDIA_TRANSPORT: u8 = 0x01;
+    pub const MEDIA_CODEC: u8 = 0x07;
+    pub const DELAY_REPORTING: u8 = 0x08;
+}
+
+/// Transaction label and raw signal id of any signalling packet, including
+/// ones `Header::parse` refuses (needed to answer with a general reject).
+pub fn raw_header(packet: &[u8]) -> Option<(u8, u8, u8)> {
+    let [b0, b1, ..] = packet else { return None };
+    Some((b0 >> 4, b0 & 0x03, b1 & 0x3F))
+}
+
+/// A complete signalling packet.
+pub fn packet(transaction: u8, message_type: MessageType, signal: Signal, payload: &[u8]) -> Vec<u8> {
+    let mut out = Header { transaction, message_type, signal }.encode().to_vec();
+    out.extend_from_slice(payload);
+    out
+}
+
+/// General reject for an unknown signal id (AVDTP §8.18).
+pub fn general_reject(transaction: u8, signal_id: u8) -> Vec<u8> {
+    vec![(transaction & 0x0F) << 4 | 0x01, signal_id & 0x3F]
+}
+
+/// Encodes a list of (category, body) service capabilities.
+pub fn encode_capabilities(caps: &[(u8, Vec<u8>)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (category, body) in caps {
+        out.push(*category);
+        out.push(body.len() as u8);
+        out.extend_from_slice(body);
+    }
+    out
+}
+
+/// Encodes `DISCOVER` response entries for local endpoints
+/// (seid, in use, sink).
+pub fn encode_discover(endpoints: &[StreamEndpoint]) -> Vec<u8> {
+    endpoints
+        .iter()
+        .flat_map(|e| {
+            [(e.seid & 0x3F) << 2 | u8::from(e.in_use) << 1, (e.media_type & 0x0F) << 4 | u8::from(e.is_sink) << 3]
+        })
+        .collect()
+}
+
 /// Builds a `GET_ALL_CAPABILITIES` command for a remote stream endpoint.
 pub fn get_all_capabilities(transaction: u8, acp_seid: u8) -> [u8; 3] {
     let h = Header { transaction, message_type: MessageType::Command, signal: Signal::GetAllCapabilities }.encode();

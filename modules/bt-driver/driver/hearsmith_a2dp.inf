@@ -1,0 +1,90 @@
+;
+; Hearsmith A2DP driver (experimental, test-signed).
+; SPDX-License-Identifier: MIT OR Apache-2.0
+;
+; Installed by hearsmith-helper on ONE headset at a time, after the user ticks
+; "Use Hearsmith for this headset". It never installs itself on other
+; devices: Microsoft's signed inbox driver always ranks above this
+; test-signed package, and the helper selects it explicitly per device.
+;
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = MEDIA
+ClassGuid   = {4d36e96c-e325-11ce-bfc1-08002be10318}
+Provider    = %ProviderName%
+DriverVer   = 12/04/2026,0.1.0.2
+CatalogFile = hearsmith_a2dp.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[Manufacturer]
+%MfgName% = Hearsmith, NT$ARCH$.10.0...22621
+
+; Bluetooth A2DP sink (Audio Sink service class 0x110B).
+[Hearsmith.NT$ARCH$.10.0...22621]
+%DeviceDesc% = HsA2dp, BTHENUM\{0000110b-0000-1000-8000-00805f9b34fb}
+
+[HsA2dp.NT]
+CopyFiles = HsA2dp.Copy
+
+[HsA2dp.Copy]
+hearsmith_a2dp.sys
+
+[HsA2dp.NT.Services]
+AddService = hearsmith_a2dp, %SPSVCINST_ASSOCSERVICE%, HsA2dp.Service
+
+[HsA2dp.Service]
+DisplayName   = %ServiceDesc%
+ServiceType   = 1 ; SERVICE_KERNEL_DRIVER
+StartType     = 3 ; SERVICE_DEMAND_START
+ErrorControl  = 1 ; SERVICE_ERROR_NORMAL
+ServiceBinary = %13%\hearsmith_a2dp.sys
+
+[HsA2dp.NT.Wdf]
+KmdfService = hearsmith_a2dp, HsA2dp.Wdf
+
+[HsA2dp.Wdf]
+KmdfLibraryVersion = $KMDFVERSION$
+
+[HsA2dp.NT.Interfaces]
+AddInterface = %KSCATEGORY_AUDIO%,    %KSNAME_Render%, HsA2dp.Render
+AddInterface = %KSCATEGORY_RENDER%,   %KSNAME_Render%, HsA2dp.Render
+AddInterface = %KSCATEGORY_REALTIME%, %KSNAME_Render%, HsA2dp.Render
+
+[HsA2dp.Render]
+AddReg = HsA2dp.Render.AddReg
+
+[HsA2dp.Render.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%RenderName%
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+HKR,EP\0,%PKEY_AudioEndpoint_Supports_EventDriven_Mode%,0x00010001,0x1
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+hearsmith_a2dp.sys = 1,,
+
+[Strings]
+; Non-localizable
+; Must match the ACX circuit name in src/audio.cpp.
+KSNAME_Render = "HearsmithA2dpRender"
+SPSVCINST_ASSOCSERVICE = 0x00000002
+Proxy.CLSID          = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}"
+KSCATEGORY_AUDIO     = "{6994AD04-93EF-11D0-A3CC-00A0C9223196}"
+KSCATEGORY_RENDER    = "{65E8773E-8F56-11D0-A3B9-00A0C9223196}"
+KSCATEGORY_REALTIME  = "{EB115FFC-10C8-4964-831D-6DCB02E6F23F}"
+KSNODETYPE_ANY       = "{00000000-0000-0000-0000-000000000000}"
+PKEY_AudioEndpoint_Association                = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},2"
+PKEY_AudioEndpoint_Supports_EventDriven_Mode  = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},7"
+
+; Localizable
+ProviderName = "Hearsmith"
+MfgName      = "Hearsmith"
+DeviceDesc   = "Hearsmith Bluetooth audio (experimental)"
+ServiceDesc  = "Hearsmith A2DP driver"
+RenderName   = "Hearsmith Bluetooth audio"
+DiskName     = "Hearsmith A2DP driver"
