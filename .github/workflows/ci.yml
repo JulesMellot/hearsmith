@@ -56,6 +56,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: microsoft/setup-msbuild@v2
+        with:
+          # The x64 WDK NuGet package only ships 64-bit tools (stampinf…).
+          msbuild-architecture: x64
       - uses: NuGet/setup-nuget@v2
       - run: pwsh packaging/driver/build.ps1 -OutDir out
       - uses: actions/upload-artifact@v4
